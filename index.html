@@ -2,9 +2,9 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,viewport-fit=cover">
 <title>Weegschaal prototype</title>
-<meta name="claude:search" content="Een lege witte pagina waarin iedereen kan typen: woorden die je typt vallen op een onzichtbare lijn links of rechts van het midden. Hoe zwaarder een woord betekent, hoe dikker de letter; de lijn kantelt naar de zwaarste kant en woorden glijden eraf. Geen vormen, alleen tekst.">
+<meta name="claude:search" content="Een witte pagina waar woorden wegen. je klikt ergens, typt daar en kiest grootte en dikte van je letters. Grotere en dikkere tekst weegt meer, en hoe verder van het midden, hoe harder hij trekt: de hele pagina kantelt. Zwart bij links, wit bij rechts, groen in evenwicht. Op de telefoon telt ook de echte kanteling.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@100..900&display=swap" rel="stylesheet">
 <style>
@@ -13,117 +13,155 @@ body.left{--bg:#000;--ink:#fff;--mute:#666}
 body.eq{--bg:#30d158;--ink:#000;--mute:#1d7a36}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.3 "Inter Tight",system-ui,sans-serif;overflow:hidden;cursor:text;transition:background 1s,color 1s;-webkit-user-select:none;user-select:none}
+body{touch-action:manipulation;margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.35 "Inter Tight",system-ui,sans-serif;overflow:hidden;cursor:text;transition:background 1s,color 1s;-webkit-tap-highlight-color:transparent}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.q{position:fixed;left:0;right:0;top:22px;text-align:center;padding:0 60px;font-weight:300;font-size:clamp(15px,1.7vw,19px)}
-.next{position:fixed;right:10px;top:10px;min-width:44px;min-height:44px;background:none;border:0;color:var(--ink);font:300 22px "Inter Tight",sans-serif;cursor:pointer}
-.side{position:fixed;top:12vh;font-weight:200;font-size:clamp(14px,1.4vw,17px);opacity:.6}
-.side.l{left:24px}.side.r{right:24px}
-.line{position:fixed;left:50%;width:0;height:0;will-change:transform}
-.w{position:absolute;left:0;bottom:0;white-space:nowrap;font-size:clamp(28px,4.4vw,60px);line-height:1;letter-spacing:-.02em;transition:font-variation-settings 1.2s,color .6s}
-.w.typing{color:var(--mute)}
-.w.empty{color:var(--mute)}
-.free{position:fixed;left:0;top:0}
-.hint{position:fixed;left:0;right:0;top:50%;text-align:center;font-weight:200;font-size:clamp(20px,2.4vw,28px);color:var(--mute);transition:opacity .6s;pointer-events:none}
-#key{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:min(70vw,360px);background:none;border:0;border-bottom:1px solid var(--mute);color:var(--ink);font:300 16px "Inter Tight",sans-serif;text-align:center;padding:8px 0;outline:none;caret-color:var(--ink)}
-#key::placeholder{color:var(--mute)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 </style>
 </head>
 <body>
-<div class="line" id="line"></div>
-<p class="hint" id="hint">klik en typ · links of rechts</p>
-<input id="key" placeholder="typ hier" autofocus autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Typ">
+
+<style>
+#world{position:fixed;inset:0;transform-origin:50% 50%;will-change:transform}
+.txt{position:absolute;white-space:pre-wrap;word-break:break-word;line-height:1;outline:none;color:var(--ink);transition:color 1s;transform:translateY(-50%);min-width:.3em;caret-color:var(--ink)}
+.txt.on{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.15em}
+.mid{position:fixed;left:50%;top:0;bottom:0;width:1px;background:var(--ink);opacity:.35;pointer-events:none}
+.half{position:fixed;top:0;bottom:0;width:50%;background:var(--ink);opacity:0;pointer-events:none;transition:opacity .25s}
+.half.l{left:0}.half.r{right:0}.half.act{opacity:.07}
+#ghost{position:fixed;top:0;bottom:0;width:1px;background:var(--ink);opacity:0;pointer-events:none;transition:opacity .2s}
+</style>
+<div class="half l" id="hl"></div><div class="half r" id="hr"></div><div id="ghost"></div>
+<div class="mid"></div>
+<div id="world"></div>
+
+<style>
+#tool{position:fixed;left:0;top:0;display:none;gap:16px;align-items:center;padding:10px 14px;background:var(--bg);color:var(--ink);border:1px solid var(--ink);z-index:5;font-size:13px;cursor:default;transition:background 1s,color 1s}
+#tool.show{display:flex}
+#tool label{display:flex;gap:8px;align-items:center}
+#tool input{width:110px;accent-color:var(--ink)}
+#tool button{min-width:32px;min-height:32px;font-size:18px}
+@media(max-width:640px){#tool{left:8px!important;right:8px;top:8px!important;justify-content:space-between}#tool input{width:80px}}
+</style>
+<div id="tool" role="toolbar" aria-label="Tekst aanpassen">
+  <label>grootte <input type="range" id="size" min="14" max="140" value="40"></label>
+  <label>dikte <input type="range" id="wght" min="100" max="900" step="10" value="400"></label>
+  <button id="del" aria-label="Verwijder tekst">×</button>
+</div>
+
+<style>
+#intro{position:fixed;inset:0;background:#fff;color:#000;z-index:9;display:grid;place-items:center;padding:24px;cursor:default}
+#intro div{max-width:560px}
+#intro h1{font-weight:800;font-size:clamp(34px,6vw,64px);line-height:.95;letter-spacing:-.03em;margin:0 0 24px}
+#intro p{font-size:clamp(16px,1.8vw,19px);margin:0 0 12px;font-weight:350}
+#intro small{display:block;font-size:13px;color:#777;margin-top:18px}
+#go{margin-top:22px;border:1px solid #000;padding:12px 28px;min-height:44px;font-weight:600}
+#go:hover{background:#000;color:#fff}
+</style>
+<div id="intro">
+  <div>
+    <h1>Hier wegen woorden.</h1>
+    <p>Klik ergens op de pagina en schrijf. Hoe groter en dikker je letters, hoe zwaarder ze wegen.</p>
+    <p>Hoe verder van het midden, hoe harder ze trekken. De hele pagina kantelt mee, ook onder je muis.</p>
+    <p>Niet akkoord met wat er staat? Schrijf aan de andere kant en breng het terug in evenwicht.</p>
+    <small>Op je telefoon telt ook hoe je hem vasthoudt.</small>
+    <button id="go">begin</button>
+  </div>
+</div>
 
 <script>
 {
 const $=i=>document.getElementById(i);
-const DIL=[
- ["Je vriend vraagt of zijn plan goed is. Het is dat niet.","eerlijk zijn","zwijgen"]
-];
-const ZERO="sorry sry ok oké oke okay jammer whatever lol k mooi leuk nice gewoon eh idk".split(' ');
-const STOP="de het een en ik je jij u is was dat die van in op te met voor aan er om dan maar ook".split(' ');
-const DEEP="omdat want eerlijk vertrouwen waarheid vriend vriendschap respect zorg pijn moed angst spijt geluk tijd leven liefde rust waarde verantwoordelijk toekomst keuze geweten".split(' ');
-const HARD="haat stom idioot dom kapot klote rot achterlijk zak shit fuck kut".split(' ');
-const GAP=18,MAXA=11;
-const line=$('line');
-let LY=0,HW=0,ang=0,av=0,words={L:[],R:[]},cur=null,buf='',seen={},di=0,mouse={x:innerWidth*.3,y:innerHeight*.35};
-const falling=[];
+const world=$('world'),tool=$('tool'),hl=$('hl'),hr=$('hr'),ghost=$('ghost');
+const KEY='wg-v2';
+let texts=[],sel=null,ang=0,av=0,tiltDeg=0,pf=0,px=-1,pIn=false,pDown=false,fine=false;
 
-function layout(){LY=Math.round(innerHeight*.62);HW=innerWidth*.46;line.style.top=LY+'px'}
-addEventListener('resize',layout);layout();
+function place(el,x,y){
+ /* a text stays in its own half, so left and right are never ambiguous */
+ const W=innerWidth/2,pad=14;
+ if(x<W){x=Math.max(pad,Math.min(x,W-Math.min(160,W*.6)));el.style.maxWidth=(W-x-pad)+'px'}
+ else{x=Math.max(W+pad,Math.min(x,innerWidth-Math.min(160,W*.6)));el.style.maxWidth=(innerWidth-x-pad)+'px'}
+ el.style.left=x+'px';el.style.top=y+'px';
+}
+function make(d){
+ const el=document.createElement('div');el.className='txt';
+ el.textContent=d.t||'';el.contentEditable='true';el.spellcheck=false;
+ el.setAttribute('autocapitalize','sentences');el.setAttribute('role','textbox');el.setAttribute('aria-label','Tekst');
+ place(el,d.x,d.y);
+ const o={el,s:d.s||40,w:d.w||400};style(o);world.appendChild(el);texts.push(o);
+ el.addEventListener('input',save);el.addEventListener('focus',()=>select(o));
+ return o;
+}
+function style(o){o.el.style.fontSize=o.s+'px';o.el.style.fontVariationSettings=`"wght" ${o.w}`;o.el.style.fontWeight=o.w}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(texts.filter(o=>o.el.textContent.trim()).map(o=>({x:parseFloat(o.el.style.left),y:parseFloat(o.el.style.top),t:o.el.textContent,s:o.s,w:o.w}))))}catch(e){}}
+try{JSON.parse(localStorage.getItem(KEY)||'[]').forEach(make)}catch(e){}
 
-function weigh(raw){
- const bare=raw.toLowerCase().replace(/[^a-zà-ÿ]/g,'');
- if(!bare||ZERO.includes(bare))return 0;
- if(STOP.includes(bare))return 6;
- let g=8+bare.length*5;if(bare.length>=8)g+=15;
- if(DEEP.includes(bare))g+=45;if(HARD.includes(bare))g+=110;
- if(raw.length>1&&raw===raw.toUpperCase()&&/[A-Z]/.test(raw))g*=2;
- const n=seen[bare]||0;seen[bare]=n+1;return g/(1+n);
+function select(o){
+ if(sel&&sel!==o){sel.el.classList.remove('on');if(!sel.el.textContent.trim())remove(sel)}
+ sel=o;if(!o){tool.classList.remove('show');return}
+ o.el.classList.add('on');$('size').value=o.s;$('wght').value=o.w;tool.classList.add('show');
 }
-const wght=g=>Math.round(100+Math.min(800,g*5.5));
+function remove(o){o.el.remove();texts=texts.filter(t=>t!==o);if(sel===o)sel=null;save()}
 
-function startWord(){
- cur=document.createElement('span');cur.className='w typing free';cur.style.fontVariationSettings='"wght" 200';document.body.appendChild(cur);
-}
-function type(ch){
- if(ch===' '){release();return}
- if(!cur)startWord();buf+=ch;cur.textContent=buf;
-}
-function release(){
- if(!cur||!buf){buf='';return}
- const k=mouse.x<innerWidth/2?'L':'R',g=weigh(buf),el=cur;
- const r=el.getBoundingClientRect();el.remove();el.className='w'+(g?'':' empty');line.appendChild(el);
- el.style.fontVariationSettings=`"wght" ${wght(g)}`;
- /* start where it was typed, in line coordinates */
- const w={el,g,k,x:r.left-innerWidth/2,y:r.bottom-LY,vy:0,vx:0,off:0};
- words[k].push(w);cur=null;buf='';
-}
-function back(){if(buf){buf=buf.slice(0,-1);if(cur)cur.textContent=buf;if(!buf&&cur){cur.remove();cur=null}}}
-function load(){
- for(const k of['L','R']){words[k].forEach(w=>w.el.remove());words[k]=[]}
- if(cur)cur.remove();cur=null;buf='';seen={};
-}
-
-const key=$('key');
-function setBuf(w){buf=w;if(w&&!cur)startWord();if(cur){if(w)cur.textContent=w;else{cur.remove();cur=null}}}
-key.addEventListener('input',()=>{
- const parts=key.value.split(/\s/);
- while(parts.length>1){const w=parts.shift();if(w){setBuf(w);release()}}
- setBuf(parts[0]);key.value=parts[0];$('hint').style.opacity=0;
+/* click anywhere: a new text starts exactly there (corrected for the page's tilt) */
+document.body.addEventListener('click',e=>{
+ if(e.target.closest('#tool,#intro'))return;
+ if(e.target.classList.contains('txt'))return;
+ const cx=innerWidth/2,cy=innerHeight/2,a=-ang*Math.PI/180,dx=e.clientX-cx,dy=e.clientY-cy;
+ let x=cx+dx*Math.cos(a)-dy*Math.sin(a),y=cy+dx*Math.sin(a)+dy*Math.cos(a);
+ x=Math.max(12,Math.min(innerWidth-60,x));
+ if(matchMedia('(pointer:coarse)').matches)y=Math.min(y,innerHeight*.42); /* keep it above the keyboard */
+ y=Math.max(40,y);
+ const o=make({x,y,t:'',s:sel?sel.s:40,w:sel?sel.w:400});select(o);o.el.focus();
 });
-key.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();release();key.value=''}if(e.key==='Escape'){load();key.value=''}});
-addEventListener('pointerdown',e=>{mouse={x:e.clientX,y:e.clientY};$('hint').style.opacity=0;setTimeout(()=>key.focus(),0)});
-addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY}});
-addEventListener('keydown',e=>{if(document.activeElement!==key&&!e.metaKey&&!e.ctrlKey)key.focus()});
-key.focus();
+tool.addEventListener('pointerdown',e=>e.stopPropagation());
+tool.addEventListener('mousedown',e=>{if(e.target.tagName!=='INPUT')e.preventDefault()});
+$('size').oninput=e=>{if(sel){sel.s=+e.target.value;style(sel);save()}};
+$('wght').oninput=e=>{if(sel){sel.w=+e.target.value;style(sel);save()}};
+$('del').onclick=()=>{if(sel){remove(sel);tool.classList.remove('show')}};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&sel){sel.el.blur();select(null)}if(e.key==='Enter'&&sel){e.preventDefault();sel.el.blur();select(null)}});
+
+/* the mouse is a hand on the scale: it pushes down the side it hovers, harder when pressed */
+addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;fine=true;px=e.clientX;pIn=true;ghost.style.left=px+'px'});
+addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')pDown=true});
+addEventListener('pointerup',()=>{pDown=false});
+document.documentElement.addEventListener('pointerleave',()=>{pIn=false});
+addEventListener('blur',()=>{pIn=false;pDown=false});
+
+$('go').onclick=async()=>{
+ try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function')await DeviceOrientationEvent.requestPermission()}catch(e){}
+ addEventListener('deviceorientation',e=>{
+  const r=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+  let v=e.gamma||0;
+  if(r===90)v=-(e.beta||0);else if(r===270||r===-90)v=(e.beta||0);else if(r===180)v=-v;
+  tiltDeg=Math.max(-12,Math.min(12,v*.5));
+ });
+ $('intro').remove();
+};
+
+/* weight = ink: letters × size² × thickness */
+function weightOf(o){const n=o.el.textContent.replace(/\s/g,'').length;return n*(o.s/40)**2*(o.w/400)}
 
 function frame(){
- if(cur)cur.style.transform=`translate(${mouse.x+4}px,${mouse.y-cur.offsetHeight}px)`;
- const slope=Math.sin(ang*Math.PI/180);let torque=0;
- for(const k of['L','R']){
-  /* words line up outward from the middle: the first one closest, the last one farthest */
-  let edge=GAP;
-  for(const w of words[k]){
-   const width=w.el.offsetWidth,tx=(k==='L'?-edge-width:edge)+w.off;edge+=width+GAP;
-   w.x+=(tx-w.x)*.14;w.vy+=1.1;w.y+=w.vy;if(w.y>0){w.y=0;w.vy=0}
-   w.el.style.transform=`translate(${w.x.toFixed(1)}px,${(w.y-w.el.offsetHeight).toFixed(1)}px)`;
-   if(w.y===0)torque+=w.g*(w.x+width/2)/HW;
-  }
-  /* too steep: the outermost word on the low side slides off */
-  const low=ang<0?'L':'R';
-  if(k===low&&Math.abs(ang)>7&&words[k].length){const w=words[k][words[k].length-1];w.off+=(k==='L'?-1:1)*Math.abs(slope)*14;
-   if(Math.abs(w.x)>innerWidth*.62){words[k].pop();const r=w.el.getBoundingClientRect();w.el.remove();w.el.classList.add('free');document.body.appendChild(w.el);falling.push({el:w.el,x:r.left,y:r.top,vx:(k==='L'?-4:4),vy:0,r:ang})}}
- }
- const target=Math.max(-MAXA,Math.min(MAXA,torque*.06));
- av=(av+(target-ang)*.016)*.968;ang+=av;
- line.style.transform=`rotate(${ang.toFixed(2)}deg)`;
- for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.vy+=.9;f.x+=f.vx;f.y+=f.vy;f.r+=f.vx*.6;f.el.style.transform=`translate(${f.x}px,${f.y}px) rotate(${f.r}deg)`;if(f.y>innerHeight+80){f.el.remove();falling.splice(i,1)}}
- const both=words.L.some(w=>w.g)&&words.R.some(w=>w.g),eq=both&&!buf&&Math.abs(ang)<.6&&Math.abs(av)<.03;
- document.body.classList.toggle('eq',eq);document.body.classList.toggle('left',!eq&&ang<-.6);
+ const W=innerWidth/2;let torque=0,L=0,R=0;
+ for(const o of texts){const c=o.el.offsetLeft+o.el.offsetWidth/2,g=weightOf(o),d=(c-W)/W;torque+=g*d;if(g>0){if(d<0)L++;else R++}}
+ let pt=0;
+ if(fine&&pIn&&px>=0){const d=(px-W)/W,m=Math.max(0,Math.abs(d)-.12)/.88;pt=Math.sign(d)*m*(pDown?5:2.5)}
+ pf+=(pt-pf)*.12;
+ const target=Math.max(-12,Math.min(12,torque*.12+tiltDeg+pf));
+ av=(av+(target-ang)*.02)*.96;ang+=av;
+ world.style.transform=`rotate(${ang.toFixed(2)}deg)`;
+ const eq=Math.abs(ang)<1.2&&Math.abs(av)<.04&&L>0&&R>0;
+ document.body.classList.toggle('eq',eq);document.body.classList.toggle('left',!eq&&ang<-1.2);
+ /* which half you are writing in: the selected text, otherwise the mouse */
+ let side=0;
+ if(sel){side=(sel.el.offsetLeft+Math.min(sel.el.offsetWidth,40)/2)<W?-1:1}
+ else if(fine&&pIn&&px>=0&&!$('intro')){side=px<W?-1:1}
+ hl.classList.toggle('act',side<0);hr.classList.toggle('act',side>0);
+ ghost.style.opacity=(fine&&pIn&&!sel&&!$('intro'))?.5:0;
+ if(sel&&tool.classList.contains('show')&&innerWidth>640){const r=sel.el.getBoundingClientRect();tool.style.left=Math.max(8,Math.min(innerWidth-tool.offsetWidth-8,r.left))+'px';tool.style.top=Math.max(8,r.top-tool.offsetHeight-14)+'px'}
  requestAnimationFrame(frame);
 }
-load();requestAnimationFrame(frame);
+requestAnimationFrame(frame);
 }
 </script>
 </body>
